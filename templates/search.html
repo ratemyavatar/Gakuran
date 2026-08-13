@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import verified_badge %}
+{% block content %}
+{% if not query %}
+  <div class="no-results">
+    <h2>Search Gakuran</h2>
+    <p>Try searching for a creator, hashtag, or keyword.</p>
+  </div>
+{% else %}
+<nav class="search-tabs">
+  <a class="search-tab {{ 'active' if tab=='top' else '' }}" href="?q={{ query }}&t=top">Top</a>
+  <a class="search-tab {{ 'active' if tab=='videos' else '' }}" href="?q={{ query }}&t=videos">Videos</a>
+  <a class="search-tab {{ 'active' if tab=='users' else '' }}" href="?q={{ query }}&t=users">Users</a>
+  <a class="search-tab {{ 'active' if tab=='sounds' else '' }}" href="?q={{ query }}&t=sounds">Sounds</a>
+  <a class="search-tab {{ 'active' if tab=='live' else '' }}" href="?q={{ query }}&t=live">LIVE</a>
+  <a class="search-tab {{ 'active' if tab=='hashtags' else '' }}" href="?q={{ query }}&t=hashtags">Hashtags</a>
+</nav>
+
+{% if tab in ('top','users') %}
+<section>
+  <h3 style="margin:4px 0 12px">Users</h3>
+  {% for u in results.users %}
+  <div class="search-result-user">
+    <a href="{{ url_for('profile', handle=u.uniqueId) }}"><img class="avatar" src="{{ u.avatarLarger }}" width="52" height="52"></a>
+    <div style="flex:1">
+      <a href="{{ url_for('profile', handle=u.uniqueId) }}" style="font-weight:700">
+        @{{ u.uniqueId }} {% if u.verified %}{{ verified_badge() }}{% endif %}
+      </a>
+      <div style="color:var(--text-dim);font-size:13px">{{ u.nickname }}</div>
+      <div style="color:var(--text-faint);font-size:12px">{{ u.signature[:80] }}</div>
+    </div>
+    <button class="follow-btn">Follow</button>
+  </div>
+  {% else %}
+  <p class="no-results" style="padding:20px 0">No users found.</p>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if tab in ('top','videos') %}
+<section style="margin-top:24px">
+  <h3 style="margin:4px 0 12px">Videos</h3>
+  <div class="search-grid">
+    {% for item in results.videos %}
+    <a class="result-card" href="{{ url_for('video', handle=item.author.uniqueId, video_id=item.id) }}">
+      <img src="{{ item.video.cover }}" alt="{{ item.desc }}" loading="lazy">
+      <div class="cap">{{ item.desc[:80] }}</div>
+    </a>
+    {% else %}
+    <p class="no-results" style="grid-column:1/-1">No videos found.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if tab in ('top','hashtags') %}
+<section style="margin-top:24px">
+  <h3 style="margin:4px 0 12px">Hashtags</h3>
+  {% for c in results.challenges %}
+  <a class="trend-item" href="{{ url_for('hashtag', title=c.title) }}" style="display:block;padding:10px 0;border-bottom:1px solid var(--border)">
+    <div class="tag">#{{ c.title }}</div>
+    <div class="views">{{ c.viewCount|tt_count }} views</div>
+  </a>
+  {% else %}
+  <p class="no-results" style="padding:20px 0">No hashtags found.</p>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if tab in ('sounds','live') %}
+<p class="no-results" style="padding:40px 0">No {{ tab }} results for "{{ query }}".</p>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 style="margin:4px 0 4px">{{ phrase|capitalize }}</h2>
+<p style="color:var(--text-dim);margin:0 0 20px">Discover videos related to "{{ phrase }}"</p>
+
+<div class="search-grid">
+  {% for item in results.videos %}
+  <a class="result-card" href="{{ url_for('video', handle=item.author.uniqueId, video_id=item.id) }}">
+    <img src="{{ item.video.cover }}" alt="{{ item.desc }}" loading="lazy">
+    <div class="cap">{{ item.desc[:80] }}</div>
+  </a>
+  {% else %}
+  <p class="no-results" style="grid-column:1/-1">No videos related to "{{ phrase }}".</p>
+  {% endfor %}
+</div>
+{% endblock %}

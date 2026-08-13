@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 style="margin:4px 0 16px">Explore</h2>
+
+<section style="margin-bottom:30px">
+  <h3 style="margin:0 0 12px;font-size:15px;color:var(--text-dim)">Trending hashtags</h3>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px">
+    {% for c in trending %}
+    <a class="pill" href="{{ url_for('hashtag', title=c.title) }}">#{{ c.title }}</a>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="explore-grid">
+  {% for item in videos %}
+  <a class="result-card" href="{{ url_for('video', handle=item.author.uniqueId, video_id=item.id) }}">
+    <img src="{{ item.video.cover }}" alt="{{ item.desc }}" loading="lazy">
+    <div class="cap">{{ item.desc[:80] }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ item.author.nickname }} on Gakuran</title>
+<style>
+  body{margin:0;background:#000;color:#fff;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
+  .embed{width:100%;max-width:325px;margin:0 auto}
+  .embed img.poster{width:100%;display:block}
+  .embed .m{padding:12px;font-size:13px}
+  .embed a{color:#fff;font-weight:700}
+  .embed .d{opacity:.9;margin-top:4px;line-height:1.4}
+  .badge{display:inline-block;background:#fe2c55;color:#fff;font-weight:700;padding:6px 12px;border-radius:4px;text-decoration:none;margin:0 12px 12px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="embed" data-e2e="embed-video">
+  <a href="/@{{ item.author.uniqueId }}/video/{{ item.id }}">
+    <img class="poster" src="{{ item.video.cover }}" alt="{{ item.desc }}">
+  </a>
+  <div class="m">
+    <a href="/@{{ item.author.uniqueId }}">@{{ item.author.uniqueId }}</a>
+    <div class="d">{{ item.desc }}</div>
+  </div>
+  <a class="badge" href="/@{{ item.author.uniqueId }}/video/{{ item.id }}">Watch on Gakuran</a>
+</div>
+</body>
+</html>

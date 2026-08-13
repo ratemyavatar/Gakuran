@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 style="margin:4px 0 16px">LIVE now</h2>
+<div class="live-grid">
+  {% for h in hosts %}
+  <a class="live-card" href="{{ url_for('user_live', handle=h.uniqueId) }}">
+    {% if h.cover %}<img src="{{ h.cover }}" alt="{{ h.nickname }}">{% endif %}
+    <span class="live-badge">● LIVE</span>
+    <div class="live-host">@{{ h.uniqueId }}<br><span style="font-weight:400;font-size:12px;opacity:.8">{{ h.nickname }}</span></div>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

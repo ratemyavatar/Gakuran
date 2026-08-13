@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="challenge-head" data-e2e="challenge-header">
+  <div class="challenge-avatar">#</div>
+  <div>
+    <h1 data-e2e="challenge-title">#{{ challenge.title }}</h1>
+    <div class="challenge-stats">
+      <strong data-e2e="challenge-view-count">{{ challenge.viewCount|tt_count }}</strong> views ·
+      <span data-e2e="challenge-video-count">{{ videos|length }} videos</span>
+    </div>
+    <p style="color:var(--text-dim);margin:8px 0 0;max-width:520px">{{ challenge.desc }}</p>
+  </div>
+</section>
+
+<div class="profile-grid" data-e2e="challenge-item-list">
+  {% for item in videos %}
+  <a class="grid-item" data-e2e="challenge-item"
+     href="{{ url_for('video', handle=item.author.uniqueId, video_id=item.id) }}">
+    <img src="{{ item.video.cover }}" alt="{{ item.desc }}" loading="lazy">
+    <span class="views" data-e2e="video-views">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 5C5 5 2 12 2 12s3 7 10 7 10-7 10-7-3-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+      {{ item.stats.playCount|tt_count }}
+    </span>
+  </a>
+  {% else %}
+  <div class="no-results" style="grid-column:1/-1">No videos for this hashtag.</div>
+  {% endfor %}
+</div>
+{% endblock %}

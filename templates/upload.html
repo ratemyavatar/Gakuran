@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 style="margin:4px 0 20px">Upload video</h2>
+<div class="shell">
+  <div class="upload-box">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+    <h3>Select video to upload</h3>
+    <p>Or drag and drop a file</p>
+  </div>
+  <form class="upload-form" onsubmit="event.preventDefault();alert('Uploads are disabled in this replica build.');">
+    <label>Caption</label>
+    <input type="text" maxlength="2200" placeholder="Describe your video, add #hashtags...">
+    <label>Music</label>
+    <input type="text" placeholder="original sound - {{ viewer.nickname if viewer else 'you' }}">
+    <div style="margin-top:20px;display:flex;gap:10px">
+      <button class="btn-primary" type="submit">Post</button>
+      <button class="btn-ghost" type="button">Discard</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

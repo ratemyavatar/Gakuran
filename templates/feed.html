@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import video_card %}
+{% block content %}
+<nav class="feed-tabs" data-e2e="feed-tabs">
+  <a class="feed-tab {{ 'active' if active_tab=='following' else '' }}" href="{{ url_for('following') }}" data-e2e="feed-tab">Following</a>
+  <a class="feed-tab {{ 'active' if active_tab=='foryou' else '' }}" href="{{ url_for('fyp') }}" data-e2e="feed-tab">For You</a>
+</nav>
+
+<div class="feed" data-e2e="feed-list" data-feed-scope="{{ feed_scope }}">
+  {% for item in videos %}
+    {{ video_card(item) }}
+  {% else %}
+    <div class="no-results">
+      <p>No videos in this feed yet.</p>
+      <p><a class="btn-primary" href="{{ url_for('upload') }}" style="display:inline-block;margin-top:10px">Upload your first video</a></p>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

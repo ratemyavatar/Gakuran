@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 style="margin:4px 0 16px">Messages</h2>
+<div class="inbox-list">
+  <div class="inbox-item">
+    <img class="avatar" src="{{ viewer.avatarLarger if viewer else '' }}" width="48" height="48">
+    <div class="meta">
+      <div class="t">System</div>
+      <div class="s">Welcome to Gakuran — your own TikTok-shaped database.</div>
+    </div>
+  </div>
+</div>
+<p class="no-results" style="padding:30px 0">Direct messaging is disabled in this replica.</p>
+{% endblock %}

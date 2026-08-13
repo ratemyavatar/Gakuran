@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="live-room">
+  {% if cover %}<img class="poster" src="{{ cover }}" alt="">{% endif %}
+  <div style="position:absolute;top:16px;left:16px;display:flex;align-items:center;gap:12px">
+    <span class="live-badge" style="position:static">● LIVE</span>
+    <a href="{{ url_for('profile', handle=host.uniqueId) }}" style="display:flex;align-items:center;gap:10px">
+      <img class="avatar" src="{{ host.avatarLarger }}" width="40" height="40">
+      <b>@{{ host.uniqueId }}</b>
+    </a>
+  </div>
+  <div class="live-chat">
+    <div style="opacity:.7">Welcome to @{{ host.uniqueId }}'s live room (replica).</div>
+    <div style="opacity:.7;margin-top:6px">Chat is disabled in this build.</div>
+  </div>
+</div>
+{% endblock %}
