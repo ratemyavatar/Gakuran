@@ -5,19 +5,35 @@ class-name shapes, __UNIVERSAL_DATA_FOR_REHYDRATION__ script payload) but is
 backed entirely by our own SQLite database.
 """
 import json
-import math
+import os
+import secrets
 import time
 
 from flask import (
-    Flask, abort, g, redirect, render_template, request, url_for
+    Flask, abort, g, redirect, render_template, request, session, url_for
 )
 
 import db as store
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
+app.secret_key = os.environ.get("GAKURAN_SECRET", secrets.token_hex(32))
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024 * 1024  # 256 MB uploads
 app.teardown_appcontext(store.close_db)
 
-VIEWER_ID = "6710000000000000001"  # act as the official account
+
+# --------------------------------------------------------------------------
+# Request hooks
+# --------------------------------------------------------------------------
+
+@app.before_request
+def _ensure_db():
+    conn = store.get_db()
+    user_count = store.count_users(conn)
+    g.user_count = user_count
+    g.viewer = store.get_current_user(conn)
+    # First-run gate: no users exist yet -> force setup
+    if user_count == 0 and request.endpoint not in ("setup", "static"):
+        return redirect(url_for("setup"))
 
 
 # --------------------------------------------------------------------------
@@ -32,7 +48,6 @@ def rehydration(payload):
 
 
 def format_count(n):
-    """Match TikTok's compact number formatting (1.2M, 34.5K)."""
     try:
         n = int(n)
     except (TypeError, ValueError):
@@ -67,25 +82,36 @@ app.jinja_env.filters["time_ago"] = time_ago
 
 def common_context():
     conn = store.get_db()
-    viewer = conn.execute(
-        "SELECT * FROM user WHERE id=?", (VIEWER_ID,)
-    ).fetchone()
-    trends = [
-        dict(r) for r in conn.execute(
-            "SELECT title, viewCount FROM challenge ORDER BY viewCount DESC LIMIT 6"
-        ).fetchall()
-    ]
-    suggested = [
-        dict(r)
-        for r in conn.execute(
-            "SELECT u.*, s.followerCount FROM user u "
-            "JOIN user_stats s ON s.userId=u.id WHERE u.id != ? "
-            "ORDER BY s.followerCount DESC LIMIT 5",
-            (VIEWER_ID,),
-        ).fetchall()
-    ]
-    return {"viewer": dict(viewer) if viewer else None, "trends": trends,
-            "suggested": suggested}
+    viewer = g.viewer
+    suggested = []
+    trends = []
+    if g.user_count > 0:
+        trends = [
+            dict(r) for r in conn.execute(
+                "SELECT title, viewCount FROM challenge "
+                "WHERE videoCount > 0 ORDER BY viewCount DESC LIMIT 6"
+            ).fetchall()
+        ]
+        if viewer:
+            suggested = [
+                dict(r) for r in conn.execute(
+                    "SELECT u.*, s.followerCount FROM user u "
+                    "JOIN user_stats s ON s.userId=u.id WHERE u.id != ? "
+                    "ORDER BY s.followerCount DESC LIMIT 5",
+                    (viewer["id"],),
+                ).fetchall()
+            ]
+        else:
+            suggested = [
+                dict(r) for r in conn.execute(
+                    "SELECT u.*, s.followerCount FROM user u "
+                    "JOIN user_stats s ON s.userId=u.id "
+                    "ORDER BY s.followerCount DESC LIMIT 5"
+                ).fetchall()
+            ]
+    return {"viewer": dict(viewer) if viewer else None,
+            "trends": trends, "suggested": suggested,
+            "needs_setup": g.user_count == 0}
 
 
 def base_ctx(**extra):
@@ -95,15 +121,11 @@ def base_ctx(**extra):
 
 
 def render_caption(desc, extras):
-    """Turn a caption + textExtra into HTML with hashtag/mention links.
-
-    Mirrors how tiktok.com splits desc via the textExtra offsets.
-    """
     if not desc:
         return ""
     pieces = []
     cursor = 0
-    for ex in sorted(extras, key=lambda e: e.get("start", 0)):
+    for ex in sorted(extras or [], key=lambda e: e.get("start", 0)):
         start, end = ex.get("start", 0), ex.get("end", 0)
         if start > cursor:
             pieces.append(desc[cursor:start])
@@ -115,8 +137,7 @@ def render_caption(desc, extras):
             )
         elif ex.get("userId"):
             pieces.append(
-                f'<a class="gakuran-mention" '
-                f'href="/@{ex["userId"]}">{token}</a>'
+                f'<a class="gakuran-mention" href="/@{ex["userId"]}">{token}</a>'
             )
         else:
             pieces.append(token)
@@ -127,6 +148,70 @@ def render_caption(desc, extras):
 
 
 app.jinja_env.filters["caption"] = lambda d, e: render_caption(d or "", e or [])
+
+
+# --------------------------------------------------------------------------
+# First-run account setup
+# --------------------------------------------------------------------------
+
+@app.route("/setup", methods=["GET", "POST"])
+def setup():
+    conn = store.get_db()
+    if store.count_users(conn) > 0:
+        return redirect(url_for("fyp"))
+    if request.method == "POST":
+        handle = (request.form.get("handle") or "").strip().lstrip("@")
+        nickname = (request.form.get("nickname") or handle).strip()
+        signature = (request.form.get("signature") or "").strip()
+        color = request.form.get("color", "#fe2c55")
+        if not handle or not handle.replace("_", "").isalnum():
+            return render_template("setup.html",
+                                   error="Use letters, numbers, and underscores only.",
+                                   page_title="Set up Gakuran")
+        existing = conn.execute(
+            "SELECT id FROM user WHERE uniqueId=?", (handle,)
+        ).fetchone()
+        if existing:
+            return render_template("setup.html", error="That username is taken.",
+                                   page_title="Set up Gakuran")
+        uid = store.create_user(conn, handle, nickname, signature, color)
+        session["uid"] = uid
+        return redirect(url_for("fyp"))
+    return render_template("setup.html", page_title="Set up Gakuran",
+                           rehydration=rehydration({"webapp.setup": {}}))
+
+
+# --------------------------------------------------------------------------
+# Auth (login / logout) — simple, no passwords (local single-user-ish app)
+# --------------------------------------------------------------------------
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    conn = store.get_db()
+    if g.user_count == 0:
+        return redirect(url_for("setup"))
+    error = None
+    if request.method == "POST":
+        handle = (request.form.get("handle") or "").strip().lstrip("@")
+        row = conn.execute(
+            "SELECT * FROM user WHERE uniqueId=?", (handle,)
+        ).fetchone()
+        if row:
+            session["uid"] = row["id"]
+            return redirect(url_for("fyp"))
+        error = "No account with that username."
+    users = [dict(r) for r in conn.execute(
+        "SELECT uniqueId, nickname, avatarLarger FROM user ORDER BY createdAt LIMIT 12"
+    ).fetchall()]
+    return render_template("login.html", users=users, error=error,
+                           page_title="Log in | Gakuran",
+                           rehydration=rehydration({"webapp.login": {}}))
+
+
+@app.route("/logout")
+def logout():
+    session.pop("uid", None)
+    return redirect(url_for("fyp"))
 
 
 # --------------------------------------------------------------------------
@@ -149,8 +234,10 @@ def fyp():
 
 @app.route("/following")
 def following():
+    if not g.viewer:
+        return redirect(url_for("login", next=request.path))
     conn = store.get_db()
-    videos = store.following_videos(conn, VIEWER_ID)
+    videos = store.following_videos(conn, g.viewer["id"])
     payload = rehydration({"webapp.following": videos})
     return render_template(
         "feed.html",
@@ -173,13 +260,12 @@ def profile(handle):
     stats = store.get_user_stats(conn, user_row["id"])
     info = store.user_info(user_row, stats)
     videos = store.list_videos(conn, author_id=user_row["id"])
-    liked = videos[: max(0, len(videos) // 2)]  # demo "liked" tab
     payload = rehydration({"webapp.user-detail": info})
     return render_template(
         "profile.html",
         **base_ctx(profile_user=dict(user_row), stats=dict(stats),
-                   info=info, videos=videos, liked=liked,
-                   active_tab="posts", page_title=f"{user_row['nickname']} (@{handle}) | Gakuran",
+                   info=info, videos=videos,
+                   page_title=f"{user_row['nickname']} (@{handle}) | Gakuran",
                    rehydration=payload),
     )
 
@@ -195,7 +281,6 @@ def video(handle, video_id):
     if not item or item["author"]["uniqueId"] != handle:
         abort(404)
     comments = store.list_comments(conn, video_id)
-    # sibling feed for the side-scroll column
     related = store.feed_videos(conn, limit=20)
     payload = rehydration({
         "webapp.video-detail": {"itemInfo": {"itemStruct": item}},
@@ -203,7 +288,7 @@ def video(handle, video_id):
     return render_template(
         "video.html",
         **base_ctx(item=item, comments=comments, related=related,
-                   page_title=f"{item['author']['nickname']} on Gakuran: \"{item['desc'][:60]}\"",
+                   page_title=f"{item['author']['nickname']} on Gakuran",
                    rehydration=payload),
     )
 
@@ -242,7 +327,7 @@ def search():
     return render_template(
         "search.html",
         **base_ctx(query=q, tab=tab, results=results,
-                   page_title=f"{q} | Search | Gakuran" if q else "Search | Gakuran",
+                   page_title=f"{q} | Search" if q else "Search | Gakuran",
                    rehydration=payload),
     )
 
@@ -272,14 +357,13 @@ def discover_redirect():
 @app.route("/discover/<slug>")
 def discover(slug):
     conn = store.get_db()
-    # Discover pages are SEO collections around a phrase; map slug -> search.
     phrase = slug.replace("-", " ")
     results = store.search(conn, phrase)
     payload = rehydration({"webapp.discover": {"keyword": phrase}})
     return render_template(
         "discover.html",
         **base_ctx(slug=slug, phrase=phrase, results=results,
-                   page_title=f"Discover videos related to '{phrase}' | Gakuran",
+                   page_title=f"Discover videos related to '{phrase}'",
                    rehydration=payload),
     )
 
@@ -291,7 +375,6 @@ def discover(slug):
 @app.route("/live")
 def live():
     conn = store.get_db()
-    # pick a few users as "live" using their latest video as the cover
     hosts = [
         dict(r) for r in conn.execute(
             "SELECT u.*, (SELECT cover FROM video v WHERE v.authorId=u.id "
@@ -330,17 +413,128 @@ def user_live(handle):
 
 
 # --------------------------------------------------------------------------
-# Upload, inbox, messages (UI shells — exact real-estate, no private data)
+# Upload (writes to our own database)
 # --------------------------------------------------------------------------
 
-@app.route("/upload")
+@app.route("/upload", methods=["GET", "POST"])
 def upload():
+    if not g.viewer:
+        return redirect(url_for("login", next=request.path))
+    if request.method == "POST":
+        conn = store.get_db()
+        caption = (request.form.get("caption") or "").strip()
+        video_file = request.files.get("video")
+        cover_file = request.files.get("cover")
+        if not video_file or not video_file.filename:
+            return render_template("upload.html",
+                                   error="Please choose a video file.",
+                                   page_title="Upload | Gakuran",
+                                   rehydration=rehydration({"webapp.upload": {}}))
+        play_url = store.save_upload(video_file, "video")
+        # cover: uploaded image, otherwise a generated SVG poster
+        if cover_file and cover_file.filename:
+            cover_url = store.save_upload(cover_file, "image")
+        else:
+            cover_url = store.generate_poster_svg(
+                play_url.split("/")[-1].rsplit(".", 1)[0]
+            )
+        duration = int(request.form.get("duration") or 15)
+        vid = store.create_video(
+            conn, g.viewer["id"], caption, cover_url, play_url, duration
+        )
+        return redirect(url_for(
+            "video", handle=g.viewer["uniqueId"], video_id=vid
+        ))
     return render_template(
         "upload.html",
         **base_ctx(page_title="Upload | Gakuran",
                    rehydration=rehydration({"webapp.upload": {}})),
     )
 
+
+# --------------------------------------------------------------------------
+# Interactions (like / save / follow / comment) — write to our own DB
+# --------------------------------------------------------------------------
+
+@app.route("/api/like/<video_id>", methods=["POST"])
+def api_like(video_id):
+    conn = store.get_db()
+    row = conn.execute("SELECT id FROM video WHERE id=?", (video_id,)).fetchone()
+    if not row:
+        return {"ok": False, "error": "not found"}, 404
+    store.increment_count(conn, "video", "diggCount", video_id)
+    n = conn.execute("SELECT diggCount FROM video WHERE id=?", (video_id,)).fetchone()
+    return {"ok": True, "count": n["diggCount"]}
+
+
+@app.route("/api/save/<video_id>", methods=["POST"])
+def api_save(video_id):
+    conn = store.get_db()
+    row = conn.execute("SELECT id FROM video WHERE id=?", (video_id,)).fetchone()
+    if not row:
+        return {"ok": False}, 404
+    store.increment_count(conn, "video", "collectCount", video_id)
+    n = conn.execute("SELECT collectCount FROM video WHERE id=?", (video_id,)).fetchone()
+    return {"ok": True, "count": n["collectCount"]}
+
+
+@app.route("/api/follow/<user_id>", methods=["POST"])
+def api_follow(user_id):
+    if not g.viewer:
+        return {"ok": False, "error": "login required"}, 401
+    conn = store.get_db()
+    exists = conn.execute(
+        "SELECT 1 FROM follow WHERE followerId=? AND followeeId=?",
+        (g.viewer["id"], user_id),
+    ).fetchone()
+    if exists:
+        conn.execute("DELETE FROM follow WHERE followerId=? AND followeeId=?",
+                     (g.viewer["id"], user_id))
+        conn.execute("UPDATE user_stats SET followerCount = followerCount - 1 WHERE userId=?",
+                     (user_id,))
+        following = False
+    else:
+        conn.execute("INSERT INTO follow (followerId, followeeId, createdAt) VALUES (?,?,?)",
+                     (g.viewer["id"], user_id, int(time.time())))
+        conn.execute("UPDATE user_stats SET followerCount = followerCount + 1 WHERE userId=?",
+                     (user_id,))
+        following = True
+    conn.commit()
+    return {"ok": True, "following": following}
+
+
+@app.route("/api/comment/<video_id>", methods=["POST"])
+def api_comment(video_id):
+    if not g.viewer:
+        return {"ok": False, "error": "login required"}, 401
+    text = (request.form.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "empty"}, 400
+    conn = store.get_db()
+    import uuid as _uuid
+    cid = "comment_" + _uuid.uuid4().hex[:16]
+    conn.execute(
+        "INSERT INTO comment (id, videoId, userId, text, createTime, diggCount, replyCount) "
+        "VALUES (?,?,?,?,?,0,0)",
+        (cid, video_id, g.viewer["id"], text, int(time.time())),
+    )
+    store.increment_count(conn, "video", "commentCount", video_id)
+    conn.commit()
+    return {
+        "ok": True,
+        "comment": {
+            "id": cid, "text": text,
+            "user": {"uniqueId": g.viewer["uniqueId"],
+                     "nickname": g.viewer["nickname"],
+                     "avatarLarger": g.viewer["avatarLarger"]},
+            "createTime": int(time.time()),
+        },
+    }
+
+
+# --------------------------------------------------------------------------
+# Inbox / messages (shells)
+# --------------------------------------------------------------------------
 
 @app.route("/inbox")
 def inbox():
@@ -361,12 +555,11 @@ def messages():
 
 
 # --------------------------------------------------------------------------
-# JSON + oEmbed parity endpoints (so the replica responds like tiktok.com)
+# JSON + oEmbed parity endpoints
 # --------------------------------------------------------------------------
 
 @app.route("/oembed")
 def oembed():
-    """Mirrors https://www.tiktok.com/oembed?url=..."""
     url = request.args.get("url", "")
     video_id = url.rstrip("/").split("/")[-1] if url else ""
     conn = store.get_db()
@@ -401,7 +594,6 @@ def embed(video_id):
 
 @app.route("/api/post/item_list/")
 def api_item_list():
-    """Mirrors the real /api/post/item_list XHR used for infinite scroll."""
     conn = store.get_db()
     sec_uid = request.args.get("secUid", "")
     count = int(request.args.get("count", "30"))

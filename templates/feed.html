@@ -2,17 +2,26 @@
 {% from "_macros.html" import video_card %}
 {% block content %}
 <nav class="feed-tabs" data-e2e="feed-tabs">
-  <a class="feed-tab {{ 'active' if active_tab=='following' else '' }}" href="{{ url_for('following') }}" data-e2e="feed-tab">Following</a>
+  <a class="feed-tab {{ 'active' if active_tab=='following' else '' }}" href="{{ url_for('following') if viewer else url_for('login') }}" data-e2e="feed-tab">Following</a>
   <a class="feed-tab {{ 'active' if active_tab=='foryou' else '' }}" href="{{ url_for('fyp') }}" data-e2e="feed-tab">For You</a>
 </nav>
 
-<div class="feed" data-e2e="feed-list" data-feed-scope="{{ feed_scope }}">
+<div class="feed tt-feed" data-e2e="feed-list" data-feed-scope="{{ feed_scope }}">
   {% for item in videos %}
     {{ video_card(item) }}
   {% else %}
-    <div class="no-results">
-      <p>No videos in this feed yet.</p>
-      <p><a class="btn-primary" href="{{ url_for('upload') }}" style="display:inline-block;margin-top:10px">Upload your first video</a></p>
+    <div class="empty">
+      <svg width="70" height="70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="3" y="5" width="18" height="14" rx="3"/>
+        <path d="m10 9 5 3-5 3z" fill="currentColor"/>
+      </svg>
+      <h2>No videos yet</h2>
+      {% if viewer %}
+      <p>Upload your first video to fill up your For You feed.</p>
+      <a class="btn-primary" href="{{ url_for('upload') }}">Upload a video</a>
+      {% else %}
+      <p><a href="{{ url_for('login') }}" style="color:var(--pink);font-weight:700">Log in</a> and upload a video to get started.</p>
+      {% endif %}
     </div>
   {% endfor %}
 </div>

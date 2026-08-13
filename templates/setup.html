@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{ page_title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/gakuran.css') }}">
+</head>
+<body>
+<div class="setup-wrap">
+  <div class="logo" style="justify-content:center">
+    <span class="logo-mark" style="margin:0 auto;display:grid">🎒</span>
+  </div>
+  <h1>Welcome to Gakuran</h1>
+  <p class="sub">Create your account. The database starts empty — you upload your own videos.</p>
+
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ url_for('setup') }}">
+    <label for="handle">Username</label>
+    <input id="handle" name="handle" required maxlength="24" pattern="[A-Za-z0-9_]+"
+           placeholder="your_handle" autofocus>
+
+    <label for="nickname">Display name</label>
+    <input id="nickname" name="nickname" maxlength="30" placeholder="Your Name">
+
+    <label for="signature">Bio</label>
+    <input id="signature" name="signature" maxlength="80" placeholder="A little about you">
+
+    <label for="color">Avatar color</label>
+    <div class="color-row">
+      <input type="color" id="color" name="color" value="#fe2c55">
+      <span style="color:var(--text-dim);font-size:13px;align-self:center">
+        Used to generate your initials avatar.
+      </span>
+    </div>
+
+    <button class="btn-primary" type="submit">Create account &amp; enter</button>
+  </form>
+</div>
+</body>
+</html>

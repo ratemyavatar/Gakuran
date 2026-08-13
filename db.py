@@ -3,10 +3,12 @@
 Mirrors the shape of TikTok's __UNIVERSAL_DATA_FOR_REHYDRATION__ payloads so
 every page can hand the templates a real `itemStruct` / `userInfo` object.
 """
+import json
 import os
 import sqlite3
 import time
-from flask import g
+import uuid
+from flask import g, session
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "gakuran.db")
 SCHEMA = os.path.join(os.path.dirname(__file__), "schema.sql")
@@ -266,3 +268,177 @@ def search(db, q):
         ).fetchall()
     ]
     return {"videos": videos, "users": users, "challenges": challenges}
+
+
+# --------------------------------------------------------------------------
+# Write helpers (setup + upload)
+# --------------------------------------------------------------------------
+
+def count_users(db):
+    return db.execute("SELECT COUNT(*) AS c FROM user").fetchone()["c"]
+
+
+def get_current_user(db):
+    uid = session.get("uid")
+    if not uid:
+        return None
+    return db.execute("SELECT * FROM user WHERE id=?", (uid,)).fetchone()
+
+
+def _new_id(prefix="671"):
+    """19-digit snowflake-style id, matching TikTok id formatting."""
+    ts = int(time.time())
+    tail = uuid.uuid4().int % 10_000_000_000  # 10 digits
+    raw = f"{ts}{tail:010d}"
+    return (prefix + raw)[:19]
+
+
+def create_user(db, unique_id, nickname, signature, avatar_color="#fe2c55"):
+    uid = _new_id("671")
+    # generate an initials avatar svg
+    initials = "".join([p[0] for p in (nickname or unique_id).split()[:2]]).upper()
+    avatar_path = _write_avatar_svg(uid, initials, avatar_color)
+    db.execute(
+        """INSERT INTO user
+           (id, uniqueId, nickname, signature, avatarLarger, avatarThumb,
+            verified, privateAccount, region, secUid, createdAt)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            uid, unique_id.strip().lstrip("@"), nickname, signature,
+            avatar_path, avatar_path, 0, 0, "US",
+            f"MS4wLjABAAAA{uuid.uuid4().hex[:24]}", int(time.time()),
+        ),
+    )
+    db.execute(
+        "INSERT INTO user_stats (userId) VALUES (?)", (uid,)
+    )
+    db.commit()
+    return uid
+
+
+def create_video(db, author_id, desc, cover_path, play_path, duration,
+                 width=720, height=1280, hashtags=None):
+    vid = _new_id("72")
+    author = db.execute(
+        "SELECT nickname FROM user WHERE id=?", (author_id,)
+    ).fetchone()
+    now = int(time.time())
+    db.execute(
+        """INSERT INTO video
+           (id, authorId, desc, createTime, duration, ratio, cover,
+            originCover, dynamicCover, playAddr, downloadAddr, width, height,
+            musicId, musicTitle, musicAuthor, musicPlayUrl, musicOriginal,
+            playCount, diggCount, commentCount, shareCount, collectCount)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            vid, author_id, desc, now, duration, f"{width}p", cover_path,
+            cover_path, cover_path, play_path, play_path, width, height,
+            f"music_{vid}", f"original sound - {author['nickname']}",
+            author["nickname"], "", 1,
+            0, 0, 0, 0, 0,
+        ),
+    )
+    # parse hashtags from the caption
+    tags = hashtags or [
+        t.lstrip("#") for t in (desc or "").split() if t.startswith("#")
+    ]
+    pos = 0
+    for tag in tags:
+        clean = tag.strip().lstrip("#").lower()
+        if not clean:
+            continue
+        row = db.execute(
+            "SELECT id FROM challenge WHERE title=?", (clean,)
+        ).fetchone()
+        if not row:
+            cid = _new_id("700")
+            db.execute(
+                "INSERT INTO challenge (id, title, desc) VALUES (?,?,?)",
+                (cid, clean, ""),
+            )
+        else:
+            cid = row["id"]
+        token = f"#{clean}"
+        start = desc.lower().find(token, pos)
+        if start < 0:
+            start = pos
+        pos = start + len(token)
+        db.execute(
+            """INSERT INTO video_text_extra
+               (videoId, hashtagId, hashtagName, start, end, type)
+               VALUES (?,?,?,?,?,?)""",
+            (vid, cid, clean, start, start + len(token), "HASHTAG"),
+        )
+    # refresh challenge videoCount + user stats
+    db.execute(
+        """UPDATE challenge SET videoCount =
+              (SELECT COUNT(DISTINCT videoId) FROM video_text_extra te
+               WHERE te.hashtagId = challenge.id)"""
+    )
+    db.execute(
+        """UPDATE user_stats SET videoCount =
+              (SELECT COUNT(*) FROM video WHERE video.authorId=user_stats.userId),
+            heartCount =
+              (SELECT COALESCE(SUM(diggCount),0) FROM video
+               WHERE video.authorId=user_stats.userId)"""
+    )
+    db.commit()
+    return vid
+
+
+def increment_count(db, table, col, row_id, amount=1):
+    db.execute(
+        f"UPDATE {table} SET {col} = {col} + ? WHERE id=?", (amount, row_id)
+    )
+    db.commit()
+
+
+# --------------------------------------------------------------------------
+# Local media helpers (generated avatars / poster fallbacks)
+# --------------------------------------------------------------------------
+
+_MEDIA_DIR = os.path.join(os.path.dirname(__file__), "static", "media")
+os.makedirs(_MEDIA_DIR, exist_ok=True)
+
+
+def _write_avatar_svg(uid, initials, color):
+    path = os.path.join(_MEDIA_DIR, f"avatar_{uid}.svg")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" '
+            f'viewBox="0 0 300 300"><rect width="300" height="300" fill="{color}"/>'
+            f'<text x="50%" y="50%" fill="white" font-family="Arial,Helvetica,sans-serif" '
+            f'font-size="130" font-weight="bold" text-anchor="middle" '
+            f'dominant-baseline="central">{initials[:2]}</text></svg>'
+        )
+    return f"/static/media/avatar_{uid}.svg"
+
+
+def save_upload(file_storage, kind="video"):
+    """Persist an uploaded Werkzeug file to /static/media. Returns URL path."""
+    ext = os.path.splitext(file_storage.filename or "")[1].lower() or ""
+    if kind == "image" and not ext:
+        ext = ".jpg"
+    if kind == "video" and not ext:
+        ext = ".mp4"
+    name = f"{kind}_{uuid.uuid4().hex}{ext}"
+    dest = os.path.join(_MEDIA_DIR, name)
+    file_storage.save(dest)
+    return f"/static/media/{name}"
+
+
+def generate_poster_svg(video_id, label="Gakuran"):
+    """Fallback poster (when user doesn't upload a cover image)."""
+    path = os.path.join(_MEDIA_DIR, f"poster_{video_id}.svg")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280" '
+            'viewBox="0 0 720 1280"><defs><linearGradient id="g" x1="0" y1="0" '
+            'x2="1" y2="1"><stop offset="0" stop-color="#fe2c55"/>'
+            '<stop offset="1" stop-color="#25f4ee"/></linearGradient></defs>'
+            f'<rect width="720" height="1280" fill="url(#g)"/>'
+            f'<text x="50%" y="50%" fill="white" font-family="Arial" '
+            f'font-size="64" font-weight="bold" text-anchor="middle">{label}</text>'
+            '</svg>'
+        )
+    return f"/static/media/poster_{video_id}.svg"

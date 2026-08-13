@@ -1,0 +1,37 @@
+{% from "_macros.html" import verified_badge %}
+{% if suggested %}
+<section class="rail-section">
+  <h3 class="rail-title">Suggested accounts</h3>
+  {% for u in suggested %}
+  <div class="suggested-user">
+    <a href="{{ url_for('profile', handle=u.uniqueId) }}">
+      <img class="avatar" src="{{ u.avatarLarger }}" alt="{{ u.nickname }}" width="40" height="40">
+    </a>
+    <div class="meta">
+      <a class="handle" href="{{ url_for('profile', handle=u.uniqueId) }}">
+        @{{ u.uniqueId }}
+        {% if u.verified %}{{ verified_badge() }}{% endif %}
+      </a>
+      <div class="nick">{{ u.nickname }}</div>
+    </div>
+    <button class="follow-btn" type="button" data-uid="{{ u.id }}">Follow</button>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if trends %}
+<section class="rail-section">
+  <h3 class="rail-title">Trending</h3>
+  {% for c in trends %}
+  <a class="trend-item" href="{{ url_for('hashtag', title=c.title) }}">
+    <div class="tag">#{{ c.title }}</div>
+    <div class="views">{{ c.viewCount|tt_count }} views</div>
+  </a>
+  {% endfor %}
+</section>
+{% endif %}
+<div class="rail-foot">
+  Self-hosted Gakuran replica — all data lives in your own SQLite database.
+  Not affiliated with TikTok.
+</div>

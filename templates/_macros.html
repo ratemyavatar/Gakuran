@@ -27,7 +27,12 @@
   <div class="player-col">
     <div class="player" data-e2e="feed-player">
       <a href="{{ url_for('video', handle=item.author.uniqueId, video_id=item.id) }}">
+        {% if item.video.playAddr and item.video.playAddr.endswith(('.mp4','.webm','.mov','.m4v')) %}
+        <video class="poster" src="{{ item.video.playAddr }}" muted playsinline preload="metadata"
+               poster="{{ item.video.cover }}"></video>
+        {% else %}
         <img class="poster" src="{{ item.video.cover }}" alt="{{ item.desc }}" loading="lazy">
+        {% endif %}
       </a>
       <div class="play-overlay">
         <svg viewBox="0 0 24 24" fill="white"><path d="M8 5v14l11-7z"/></svg>

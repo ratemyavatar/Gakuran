@@ -1,21 +1,29 @@
 {% extends "base.html" %}
 {% block content %}
 <h2 style="margin:4px 0 20px">Upload video</h2>
-<div class="shell">
-  <div class="upload-box">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
-    <h3>Select video to upload</h3>
-    <p>Or drag and drop a file</p>
+<form class="shell upload-form" method="post" enctype="multipart/form-data">
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+  <label for="video">Video file</label>
+  <input id="video" name="video" type="file" accept="video/*" required>
+
+  <label for="cover">Cover image (optional — generated if omitted)</label>
+  <input id="cover" name="cover" type="file" accept="image/*">
+
+  <label for="caption">Caption</label>
+  <textarea id="caption" name="caption" rows="4" maxlength="2200"
+            placeholder="Describe your video... use #hashtags"></textarea>
+
+  <label for="duration">Duration (seconds)</label>
+  <input id="duration" name="duration" type="text" value="15" inputmode="numeric" pattern="[0-9]+">
+
+  <p style="font-size:12px;color:var(--text-faint);margin-top:14px">
+    Files are saved to <code>static/media/</code> on this server. Max 256 MB.
+  </p>
+
+  <div style="margin-top:20px;display:flex;gap:10px">
+    <button class="btn-primary" type="submit">Post</button>
+    <a class="btn-ghost" href="{{ url_for('fyp') }}">Cancel</a>
   </div>
-  <form class="upload-form" onsubmit="event.preventDefault();alert('Uploads are disabled in this replica build.');">
-    <label>Caption</label>
-    <input type="text" maxlength="2200" placeholder="Describe your video, add #hashtags...">
-    <label>Music</label>
-    <input type="text" placeholder="original sound - {{ viewer.nickname if viewer else 'you' }}">
-    <div style="margin-top:20px;display:flex;gap:10px">
-      <button class="btn-primary" type="submit">Post</button>
-      <button class="btn-ghost" type="button">Discard</button>
-    </div>
-  </form>
-</div>
+</form>
 {% endblock %}
