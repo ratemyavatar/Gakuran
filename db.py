@@ -425,20 +425,3 @@ def save_upload(file_storage, kind="video"):
     dest = os.path.join(_MEDIA_DIR, name)
     file_storage.save(dest)
     return f"/static/media/{name}"
-
-
-def generate_poster_svg(video_id, label="Gakuran"):
-    """Fallback poster (when user doesn't upload a cover image)."""
-    path = os.path.join(_MEDIA_DIR, f"poster_{video_id}.svg")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280" '
-            'viewBox="0 0 720 1280"><defs><linearGradient id="g" x1="0" y1="0" '
-            'x2="1" y2="1"><stop offset="0" stop-color="#fe2c55"/>'
-            '<stop offset="1" stop-color="#25f4ee"/></linearGradient></defs>'
-            f'<rect width="720" height="1280" fill="url(#g)"/>'
-            f'<text x="50%" y="50%" fill="white" font-family="Arial" '
-            f'font-size="64" font-weight="bold" text-anchor="middle">{label}</text>'
-            '</svg>'
-        )
-    return f"/static/media/poster_{video_id}.svg"

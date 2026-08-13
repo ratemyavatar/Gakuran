@@ -1,12 +1,13 @@
+{% from "_icons.html" import tiktok_logo, icon %}
 <!doctype html>
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#121212">
+  <meta name="theme-color" content="#000000">
   <title>{{ page_title|default('Gakuran') }}</title>
   <meta name="description" content="Gakuran — a 1:1 structural replica of TikTok's web client, backed by our own database.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎒</text></svg>">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/gakuran.css') }}">
   <script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{{ rehydration|default('{}')|safe }}</script>
 </head>
@@ -14,46 +15,39 @@
 <div class="app">
   {% if not needs_setup %}
   <aside class="sidebar" aria-label="Primary navigation">
-    <a class="logo" href="{{ url_for('fyp') }}">
-      <span class="logo-mark">🎒</span>
+    <a class="logo" href="{{ url_for('fyp') }}" aria-label="Gakuran home">
+      <span class="logo-mark">{{ tiktok_logo(32) }}</span>
       <span class="logo-text">Gakuran</span>
     </a>
 
     <form class="search-box" action="{{ url_for('search') }}" method="get" role="search">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      {{ icon('search', 18) }}
       <input name="q" placeholder="Search" value="{{ query|default('') }}" aria-label="Search">
     </form>
 
     <a class="nav-item {{ 'active' if request.endpoint in ('fyp','following') else '' }}" href="{{ url_for('fyp') }}" data-e2e="nav-home">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12 12 3l9 9"/><path d="M5 10v10h14V10"/></svg>
-      <span class="label">Home</span>
+      {{ icon('home', 26) }}<span class="label">Home</span>
     </a>
     <a class="nav-item {{ 'active' if request.endpoint=='explore' else '' }}" href="{{ url_for('explore') }}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 6-6 2 2-6z"/></svg>
-      <span class="label">Explore</span>
+      {{ icon('explore', 26) }}<span class="label">Explore</span>
     </a>
     <a class="nav-item {{ 'active' if request.endpoint=='following' else '' }}" href="{{ url_for('following') if viewer else url_for('login') }}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <span class="label">Following</span>
+      {{ icon('following', 26) }}<span class="label">Following</span>
     </a>
     <a class="nav-item nav-upload-mobile {{ 'active' if request.endpoint=='upload' else '' }}" href="{{ url_for('upload') if viewer else url_for('login') }}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-      <span class="label">Upload</span>
+      {{ icon('plus', 26) }}<span class="label">Upload</span>
     </a>
     <a class="nav-item {{ 'active' if request.endpoint=='inbox' else '' }}" href="{{ url_for('inbox') }}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-      <span class="label">Inbox</span>
+      {{ icon('inbox', 26) }}<span class="label">Inbox</span>
     </a>
     <a class="nav-item {{ 'active' if request.endpoint=='profile' and viewer and profile_user and profile_user.id==viewer.id else '' }}"
        href="{{ url_for('profile', handle=viewer.uniqueId) if viewer else url_for('login') }}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-      <span class="label">Profile</span>
+      {{ icon('profile', 26) }}<span class="label">Profile</span>
     </a>
 
     <div class="nav-divider"></div>
     <a class="nav-upload" href="{{ url_for('upload') if viewer else url_for('login') }}">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-      <span class="label">Upload</span>
+      {{ icon('plus', 22) }}<span class="label">Upload</span>
     </a>
 
     {% if viewer %}
@@ -82,84 +76,7 @@
   {% endif %}
 </div>
 
-<script>
-/* Wire follow/like/save to our own /api endpoints (mobile + desktop). */
-async function postJSON(url){
-  const r = await fetch(url, {method:'POST', headers:{'Accept':'application/json'}});
-  return r.json().catch(()=>({}));
-}
-document.addEventListener('click', async function(e){
-  const follow = e.target.closest('.follow-btn');
-  if(follow){
-    const uid = follow.dataset.uid;
-    if(!uid){
-      const on = follow.classList.toggle('following');
-      follow.textContent = on ? 'Following' : 'Follow';
-      return;
-    }
-    const data = await postJSON('/api/follow/'+uid);
-    if(data.ok){
-      follow.classList.toggle('following', data.following);
-      follow.textContent = data.following ? 'Following' : 'Follow';
-    }
-    return;
-  }
-  for(const kind of ['like','save']){
-    const btn = e.target.closest('.action-btn.'+kind);
-    if(btn){
-      const vid = btn.closest('[data-video-id]')?.dataset.videoId;
-      btn.classList.toggle(kind+'d');
-      const count = btn.querySelector('.count');
-      if(count){
-        const cur = count.textContent.trim();
-        const n = parseInt(cur.replace(/[^0-9]/g,''),10) || 0;
-        count.textContent = btn.classList.contains(kind+'d') ? (n+1) : Math.max(0,n-1);
-      }
-      if(vid) postJSON('/api/'+kind+'/'+vid);
-      return;
-    }
-  }
-});
-
-/* comment form */
-document.querySelectorAll('.comment-form').forEach(function(form){
-  form.addEventListener('submit', async function(e){
-    e.preventDefault();
-    const input = form.querySelector('input[name=text]');
-    const vid = form.dataset.videoId;
-    if(!input.value.trim() || !vid) return;
-    const fd = new FormData(); fd.append('text', input.value.trim());
-    const r = await fetch('/api/comment/'+vid, {method:'POST', body:fd});
-    const data = await r.json();
-    if(data.ok){
-      const list = document.querySelector('[data-e2e="comment-list"]');
-      const div = document.createElement('div');
-      div.className='comment';
-      div.innerHTML = `<img class="avatar" src="${data.comment.user.avatarLarger}" width="38">
-        <div><div class="c-meta"><span class="c-author">${data.comment.user.nickname}</span>
-        <span class="c-time">just now</span></div>
-        <div class="c-text"></div></div>`;
-      div.querySelector('.c-text').textContent = data.comment.text;
-      const header = list.querySelector('div[style]');
-      list.insertBefore(div, header ? header.nextSibling : list.firstChild);
-      input.value='';
-    } else if(data.error==='login required'){
-      window.location = '/login';
-    }
-  });
-});
-
-/* animated progress bar on posters */
-document.querySelectorAll('.player').forEach(function(p){
-  const bar = p.querySelector('.progress i');
-  let t=0;
-  setInterval(function(){ t=(t+0.4)%100; if(bar) bar.style.width=t+'%'; }, 100);
-  p.addEventListener('click', function(ev){
-    if(ev.target.closest('a')) return;
-    const ov = p.querySelector('.play-overlay');
-    if(ov) ov.classList.toggle('hidden');
-  });
-});
-</script>
+<script src="{{ url_for('static', filename='js/player.js') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

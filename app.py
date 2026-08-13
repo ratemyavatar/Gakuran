@@ -431,13 +431,11 @@ def upload():
                                    page_title="Upload | Gakuran",
                                    rehydration=rehydration({"webapp.upload": {}}))
         play_url = store.save_upload(video_file, "video")
-        # cover: uploaded image, otherwise a generated SVG poster
-        if cover_file and cover_file.filename:
-            cover_url = store.save_upload(cover_file, "image")
-        else:
-            cover_url = store.generate_poster_svg(
-                play_url.split("/")[-1].rsplit(".", 1)[0]
-            )
+    # cover: uploaded image, otherwise empty (player shows black + spinner)
+    if cover_file and cover_file.filename:
+        cover_url = store.save_upload(cover_file, "image")
+    else:
+        cover_url = ""
         duration = int(request.form.get("duration") or 15)
         vid = store.create_video(
             conn, g.viewer["id"], caption, cover_url, play_url, duration

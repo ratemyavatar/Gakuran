@@ -1,15 +1,17 @@
+{% from "_icons.html" import tiktok_logo %}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{{ page_title }}</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/gakuran.css') }}">
 </head>
 <body>
 <div class="setup-wrap">
   <div class="logo" style="justify-content:center">
-    <span class="logo-mark" style="margin:0 auto;display:grid">🎒</span>
+    <span class="logo-mark" style="margin:0 auto">{{ tiktok_logo(40) }}</span>
   </div>
   <h1>Welcome to Gakuran</h1>
   <p class="sub">Create your account. The database starts empty — you upload your own videos.</p>
